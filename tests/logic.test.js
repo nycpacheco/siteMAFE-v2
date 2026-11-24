@@ -9,12 +9,15 @@ import {
   isDirectVideoUrl,
   sanitizeExternalUrl,
   sortGalleryItems,
+  sortRecentMidias,
 } from "../src/lib/media-utils.js";
 import {
+  getMidiasRecentes,
   normalizeApoiador,
   normalizeCategoria,
   normalizeEstatisticas,
   normalizeMidia,
+  parseAtivo,
 } from "../src/services/api.js";
 
 test("extractYouTubeId and embed/thumbnail helpers handle watch, youtu.be, shorts, and embed URLs", () => {
@@ -156,4 +159,90 @@ test("API normalizers strictly map real database fields", () => {
     anos_de_atuacao: 7,
   });
   assert.equal(stats.anos_de_atuacao, 7);
+});
+
+test("parseAtivo handles booleans, numbers, and strings accurately", () => {
+  assert.equal(parseAtivo(false), false);
+  assert.equal(parseAtivo(0), false);
+  assert.equal(parseAtivo("0"), false);
+  assert.equal(parseAtivo("false"), false);
+  assert.equal(parseAtivo("FALSE"), false);
+  assert.equal(parseAtivo(" false "), false);
+  assert.equal(parseAtivo(""), false);
+  assert.equal(parseAtivo("   "), false);
+
+  assert.equal(parseAtivo(true), true);
+  assert.equal(parseAtivo(1), true);
+  assert.equal(parseAtivo("1"), true);
+  assert.equal(parseAtivo("true"), true);
+  assert.equal(parseAtivo("TRUE"), true);
+  assert.equal(parseAtivo(undefined), true);
+  assert.equal(parseAtivo(null), true);
+
+  assert.equal(normalizeMidia({ id: 1, categoria_id: 1, ativo: "0" }).ativo, false);
+  assert.equal(normalizeMidia({ id: 2, categoria_id: 1, ativo: "false" }).ativo, false);
+  assert.equal(normalizeMidia({ id: 3, categoria_id: 1, ativo: 1 }).ativo, true);
+  assert.equal(normalizeApoiador({ id: 1, ativo: "" }).ativo, false);
+  assert.equal(normalizeApoiador({ id: 2, ativo: "1" }).ativo, true);
+});
+
+test("sortRecentMidias orders by criado_em DESC and breaks ties by id DESC", () => {
+  const input = [
+    { id: 10, criado_em: "2026-03-01T10:00:00Z" },
+    { id: 25, criado_em: "2026-05-01T10:00:00Z" },
+    { id: 30, criado_em: "2026-05-01T10:00:00Z" },
+    { id: 5, criado_em: null },
+  ];
+  const sorted = sortRecentMidias(input);
+  assert.deepEqual(
+    sorted.map((item) => item.id),
+    [30, 25, 10, 5]
+  );
+  assert.deepEqual(
+    input.map((item) => item.id),
+    [10, 25, 30, 5]
+  );
+});
+
+test("getMidiasRecentes uses no-store, filters inactive items, sorts DESC, and slices top 5", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedOptions = null;
+
+  const mockPayload = {
+    midias: [
+      { id: 1, categoria_id: 1, titulo: "Inativa num", ativo: 0, criado_em: "2026-06-10T10:00:00Z" },
+      { id: 2, categoria_id: 1, titulo: "Inativa str 0", ativo: "0", criado_em: "2026-06-09T10:00:00Z" },
+      { id: 3, categoria_id: 1, titulo: "Inativa false", ativo: "false", criado_em: "2026-06-08T10:00:00Z" },
+      { id: 4, categoria_id: 1, titulo: "Inativa vazia", ativo: "", criado_em: "2026-06-07T10:00:00Z" },
+      { id: 5, categoria_id: 1, titulo: "Inativa bool", ativo: false, criado_em: "2026-06-06T10:00:00Z" },
+      { id: 11, categoria_id: 1, titulo: "Ativa antiga", ativo: 1, criado_em: "2026-01-01T10:00:00Z" },
+      { id: 12, categoria_id: 1, titulo: "Ativa 2", ativo: "1", criado_em: "2026-02-01T10:00:00Z" },
+      { id: 13, categoria_id: 1, titulo: "Ativa 3", ativo: true, criado_em: "2026-03-01T10:00:00Z" },
+      { id: 14, categoria_id: 1, titulo: "Ativa 4 (empate)", ativo: "true", criado_em: "2026-04-01T10:00:00Z" },
+      { id: 15, categoria_id: 1, titulo: "Ativa 5 (empate)", ativo: 1, criado_em: "2026-04-01T10:00:00Z" },
+      { id: 16, categoria_id: 1, titulo: "Reativada recente", ativo: 1, criado_em: "2026-05-01T10:00:00Z" },
+    ],
+  };
+
+  globalThis.fetch = async (_url, options) => {
+    capturedOptions = options;
+    return {
+      ok: true,
+      status: 200,
+      json: async () => mockPayload,
+    };
+  };
+
+  try {
+    const recent = await getMidiasRecentes();
+    assert.equal(capturedOptions?.cache, "no-store");
+    assert.equal(recent.length, 5);
+    assert.deepEqual(
+      recent.map((item) => item.id),
+      [16, 15, 14, 13, 12]
+    );
+    assert.equal(recent.every((item) => item.ativo === true), true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

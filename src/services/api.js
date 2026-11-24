@@ -1,4 +1,8 @@
-import { calculateYearsActive, sanitizeExternalUrl } from "@/lib/media-utils";
+import {
+  calculateYearsActive,
+  sanitizeExternalUrl,
+  sortRecentMidias,
+} from "../lib/media-utils.js";
 
 const rawApiUrl =
   (typeof import.meta !== "undefined" &&
@@ -35,6 +39,7 @@ async function requestJson(
   try {
     const response = await fetch(url, {
       method,
+      cache: "no-store",
       headers: {
         Accept: "application/json",
       },
@@ -61,6 +66,34 @@ async function requestJson(
   }
 }
 
+export function parseAtivo(value) {
+  if (value === undefined || value === null) return true;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0 && !Number.isNaN(value);
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (
+      normalized === "" ||
+      normalized === "0" ||
+      normalized === "false" ||
+      normalized === "no" ||
+      normalized === "off"
+    ) {
+      return false;
+    }
+    if (
+      normalized === "1" ||
+      normalized === "true" ||
+      normalized === "yes" ||
+      normalized === "on"
+    ) {
+      return true;
+    }
+    return Boolean(normalized);
+  }
+  return Boolean(value);
+}
+
 export function normalizeMidia(item) {
   const tipo = String(item?.tipo_midia || "foto").toLowerCase() === "video"
     ? "video"
@@ -76,7 +109,7 @@ export function normalizeMidia(item) {
     tipo_midia: tipo,
     ano: Number(item.ano),
     visualizacoes: Number(item.visualizacoes || 0),
-    ativo: Boolean(item.ativo ?? true),
+    ativo: parseAtivo(item.ativo),
     criado_em: item.criado_em || null,
   };
 }
@@ -96,7 +129,7 @@ export function normalizeApoiador(item) {
     logo_url: String(item.logo_url || ""),
     site_url: sanitizeExternalUrl(item.site_url),
     visualizacoes: Number(item.visualizacoes || 0),
-    ativo: Boolean(item.ativo ?? true),
+    ativo: parseAtivo(item.ativo),
   };
 }
 
@@ -146,7 +179,9 @@ export async function getMidiasRecentes(options = {}) {
   if (!Array.isArray(list)) {
     throw new Error("Formato inválido no retorno de /api/public/midias/recentes.");
   }
-  return list.slice(0, 5).map(normalizeMidia);
+  return sortRecentMidias(
+    list.map(normalizeMidia).filter((item) => item.ativo !== false)
+  ).slice(0, 5);
 }
 
 export async function getCategorias(options = {}) {

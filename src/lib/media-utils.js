@@ -85,14 +85,28 @@ export function calculateYearsActive(
   return Math.max(0, currentYear - year);
 }
 
+function toTimestamp(value) {
+  if (!value) return 0;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? time : 0;
+}
+
+export function sortRecentMidias(items = []) {
+  return [...items].sort((a, b) => {
+    const dateDiff = toTimestamp(b.criado_em) - toTimestamp(a.criado_em);
+    if (dateDiff !== 0) return dateDiff;
+
+    return Number(b.id || 0) - Number(a.id || 0);
+  });
+}
+
 export function sortGalleryItems(items = []) {
   return [...items].sort((a, b) => {
     const viewsDiff = Number(b.visualizacoes || 0) - Number(a.visualizacoes || 0);
     if (viewsDiff !== 0) return viewsDiff;
 
-    const dateA = a.criado_em ? new Date(a.criado_em).getTime() : 0;
-    const dateB = b.criado_em ? new Date(b.criado_em).getTime() : 0;
-    if (dateB !== dateA) return dateB - dateA;
+    const dateDiff = toTimestamp(b.criado_em) - toTimestamp(a.criado_em);
+    if (dateDiff !== 0) return dateDiff;
 
     return Number(b.id || 0) - Number(a.id || 0);
   });
