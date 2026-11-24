@@ -31,6 +31,14 @@ export function SiteFrame({ children }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   const pathname = location.pathname;
+  const isHome = pathname === "/";
+  const footerPhoneDigits = String(homeContent.footerPhone || "").replace(
+    /\D/g,
+    "",
+  );
+  const footerTelHref = footerPhoneDigits
+    ? `tel:${footerPhoneDigits.startsWith("55") ? `+${footerPhoneDigits}` : `+55${footerPhoneDigits}`}`
+    : undefined;
 
   useEffect(() => {
     const contrast =
@@ -74,7 +82,9 @@ export function SiteFrame({ children }) {
   };
 
   return (
-    <div className={styles.siteWrapper}>
+    <div
+      className={`${styles.siteWrapper} ${isHome ? styles.siteWrapperHome : ""}`.trim()}
+    >
       <a href="#conteudo" className={styles.skipLink}>
         Pular para o conteúdo
       </a>
@@ -204,13 +214,17 @@ export function SiteFrame({ children }) {
         )}
       </header>
 
-      <main id="conteudo" tabIndex={-1} className={styles.main}>
+      <main
+        id="conteudo"
+        tabIndex={-1}
+        className={`${styles.main} ${isHome ? styles.mainHome : ""}`.trim()}
+      >
         {children}
       </main>
 
       <footer className={styles.footer}>
         <div className={styles.footerContainer}>
-          <a href="tel:+5511902439028" className={styles.footerLink}>
+          <a href={footerTelHref} className={styles.footerLink}>
             <Phone aria-hidden="true" />
             <span>contato: {homeContent.footerPhone}</span>
           </a>
@@ -246,16 +260,35 @@ export function SiteFrame({ children }) {
               </a>
             </Button>
 
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled
-              className={styles.socialBtnInstagram}
-              aria-label="Instagram — endereço em atualização"
-              title="Instagram — endereço em atualização"
-            >
-              <Instagram aria-hidden="true" />
-            </Button>
+            {homeContent.instagramUrl ? (
+              <Button
+                asChild
+                variant="ghost"
+                size="icon"
+                className={styles.socialBtnInstagram}
+                title="Instagram"
+              >
+                <a
+                  href={homeContent.instagramUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Acessar Instagram"
+                >
+                  <Instagram aria-hidden="true" />
+                </a>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={styles.socialBtnInstagram}
+                aria-label="Instagram — endereço em atualização"
+                title="Instagram — endereço em atualização"
+              >
+                <Instagram aria-hidden="true" />
+              </Button>
+            )}
 
             <Button
               asChild

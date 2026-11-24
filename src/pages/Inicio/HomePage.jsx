@@ -298,9 +298,12 @@ export function HomePage() {
                         {item.ano}
                         {item.categoria_nome ? ` · ${item.categoria_nome}` : ""}
                       </p>
-                      {item.descricao && (
-                        <p className={styles.momentDesc}>{item.descricao}</p>
-                      )}
+                      <p
+                        className={styles.momentDesc}
+                        aria-hidden={!item.descricao?.trim() || undefined}
+                      >
+                        {item.descricao?.trim() ? item.descricao : "\u00A0"}
+                      </p>
                       <div className={styles.momentActionRow}>
                         <Button
                           asChild
