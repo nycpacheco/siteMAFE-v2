@@ -9,8 +9,10 @@ import {
   Image as ImageIcon,
   Info,
   Loader2,
+  Maximize2,
   PlayCircle,
   RefreshCw,
+  RotateCw,
   Search,
   Tag,
   X,
@@ -89,8 +91,22 @@ function GalleryCardThumbnail({ item }) {
   );
 }
 
-function ModalMediaViewer({ item }) {
+function canOpenFullscreen(item) {
+  if (!item) return false;
+  if (item.tipo_midia === "video") {
+    return Boolean(
+      getYouTubeEmbedUrl(item.url_midia) || isDirectVideoUrl(item.url_midia)
+    );
+  }
+  return Boolean(item.url_midia);
+}
+
+function ModalMediaViewer({ item, onOpenFullscreen }) {
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [item?.id]);
 
   if (!item) return null;
 
@@ -103,7 +119,7 @@ function ModalMediaViewer({ item }) {
             src={embedUrl}
             title={item.titulo}
             className={styles.modalIframe}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
             allowFullScreen
           />
         </div>
@@ -114,6 +130,7 @@ function ModalMediaViewer({ item }) {
       return (
         <video
           controls
+          playsInline
           preload="metadata"
           src={item.url_midia}
           className={styles.modalVideo}
@@ -154,10 +171,81 @@ function ModalMediaViewer({ item }) {
   }
 
   return (
+    <button
+      type="button"
+      onClick={onOpenFullscreen}
+      className={styles.modalImageTrigger}
+      aria-label={`Ver em tela cheia: ${item.titulo}`}
+    >
+      <img
+        src={item.url_midia}
+        alt={item.titulo}
+        className={styles.modalImage}
+        onError={() => setImgFailed(true)}
+      />
+    </button>
+  );
+}
+
+function LightboxMediaViewer({ item }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [item?.id]);
+
+  if (!item) return null;
+
+  if (item.tipo_midia === "video") {
+    const embedUrl = getYouTubeEmbedUrl(item.url_midia);
+    if (embedUrl) {
+      return (
+        <div className={styles.lightboxIframeWrap}>
+          <iframe
+            src={embedUrl}
+            title={item.titulo}
+            className={styles.modalIframe}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+            allowFullScreen
+          />
+        </div>
+      );
+    }
+
+    if (isDirectVideoUrl(item.url_midia)) {
+      return (
+        <video
+          controls
+          autoPlay
+          playsInline
+          preload="metadata"
+          src={item.url_midia}
+          className={styles.lightboxVideo}
+        >
+          Seu navegador não suporta a reprodução de vídeo.
+        </video>
+      );
+    }
+
+    return null;
+  }
+
+  if (!item.url_midia || imgFailed) {
+    return (
+      <div className={styles.lightboxFallback}>
+        <ImageIcon className={styles.emptyIcon} aria-hidden="true" />
+        <p className={styles.lightboxFallbackText}>
+          Não foi possível carregar esta imagem.
+        </p>
+      </div>
+    );
+  }
+
+  return (
     <img
       src={item.url_midia}
       alt={item.titulo}
-      className={styles.modalImage}
+      className={styles.lightboxImage}
       onError={() => setImgFailed(true)}
     />
   );
@@ -174,6 +262,8 @@ export function GalleryPage() {
   const [busca, setBusca] = useState("");
 
   const [selectedMedia, setSelectedMedia] = useState(null);
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const [isRotated, setIsRotated] = useState(false);
   const [highlightedId, setHighlightedId] = useState(null);
   const [missingMediaNotice, setMissingMediaNotice] = useState(false);
 
@@ -276,6 +366,83 @@ export function GalleryPage() {
       inFlightViewRef.current.delete(item.id);
     }
   };
+
+  const handleCloseFullscreen = () => {
+    setFullscreenOpen(false);
+    setIsRotated(false);
+    try {
+      window.screen?.orientation?.unlock?.();
+    } catch {
+      // Ignorado quando desbloqueio de orientação não é suportado
+    }
+    try {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      } else if (
+        document.webkitFullscreenElement &&
+        document.webkitExitFullscreen
+      ) {
+        document.webkitExitFullscreen();
+      }
+    } catch {
+      // Ignorado quando saída do modo tela cheia não é necessária
+    }
+  };
+
+  const handleOpenFullscreen = async () => {
+    setIsRotated(false);
+    setFullscreenOpen(true);
+    try {
+      const rootEl = document.documentElement;
+      if (rootEl?.requestFullscreen) {
+        await rootEl.requestFullscreen();
+      } else if (rootEl?.webkitRequestFullscreen) {
+        await rootEl.webkitRequestFullscreen();
+      }
+    } catch {
+      // Ignorado em navegadores sem suporte (ex: iOS Safari)
+    }
+    try {
+      await window.screen?.orientation?.lock?.("landscape");
+    } catch {
+      // Ignorado quando bloqueio de orientação não é permitido
+    }
+  };
+
+  useEffect(() => {
+    if (!fullscreenOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        handleCloseFullscreen();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [fullscreenOpen]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        window.screen?.orientation?.unlock?.();
+      } catch {
+        // ignore
+      }
+      try {
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
 
   const dismissMissingNotice = () => {
     setMissingMediaNotice(false);
@@ -549,43 +716,112 @@ export function GalleryPage() {
       <Dialog
         open={Boolean(selectedMedia)}
         onOpenChange={(open) => {
-          if (!open) setSelectedMedia(null);
+          if (!open) {
+            handleCloseFullscreen();
+            setSelectedMedia(null);
+          }
         }}
       >
         {selectedMedia && (
           <DialogContent className={styles.modalContentLarge}>
             <DialogClose aria-label="Fechar detalhes da mídia" />
-            <ModalMediaViewer item={selectedMedia} />
-            <DialogHeader>
-              <DialogTitle>{selectedMedia.titulo}</DialogTitle>
-              <DialogDescription>
-                <span className={styles.modalMetaRow}>
-                  <span>
-                    {selectedMedia.ano}
-                    {selectedMedia.categoria_nome
-                      ? ` · ${selectedMedia.categoria_nome}`
-                      : ""}
-                    {` · ${
-                      selectedMedia.tipo_midia === "video" ? "Vídeo" : "Foto"
-                    }`}
+            <div className={styles.modalMediaArea}>
+              {!fullscreenOpen && (
+                <ModalMediaViewer
+                  item={selectedMedia}
+                  onOpenFullscreen={handleOpenFullscreen}
+                />
+              )}
+            </div>
+            <div className={styles.modalTextBody}>
+              {canOpenFullscreen(selectedMedia) && (
+                <Button
+                  type="button"
+                  variant="participate"
+                  className={styles.fullscreenTriggerBtn}
+                  onClick={handleOpenFullscreen}
+                >
+                  <Maximize2 size={20} aria-hidden="true" /> Ver em tela cheia
+                </Button>
+              )}
+              <DialogHeader>
+                <DialogTitle>{selectedMedia.titulo}</DialogTitle>
+                <DialogDescription>
+                  <span className={styles.modalMetaRow}>
+                    <span>
+                      {selectedMedia.ano}
+                      {selectedMedia.categoria_nome
+                        ? ` · ${selectedMedia.categoria_nome}`
+                        : ""}
+                      {` · ${
+                        selectedMedia.tipo_midia === "video" ? "Vídeo" : "Foto"
+                      }`}
+                    </span>
+                    <span
+                      className={styles.modalViewsBadge}
+                      data-testid="modal-media-views"
+                    >
+                      <Eye size={18} aria-hidden="true" />
+                      {selectedMedia.visualizacoes}{" "}
+                      {selectedMedia.visualizacoes === 1
+                        ? "visualização"
+                        : "visualizações"}
+                    </span>
                   </span>
-                  <span
-                    className={styles.modalViewsBadge}
-                    data-testid="modal-media-views"
-                  >
-                    <Eye size={18} aria-hidden="true" />
-                    {selectedMedia.visualizacoes}{" "}
-                    {selectedMedia.visualizacoes === 1
-                      ? "visualização"
-                      : "visualizações"}
-                  </span>
-                </span>
-              </DialogDescription>
-            </DialogHeader>
-            {selectedMedia.descricao && <p>{selectedMedia.descricao}</p>}
+                </DialogDescription>
+              </DialogHeader>
+              {selectedMedia.descricao && (
+                <p className={styles.modalDescriptionText}>
+                  {selectedMedia.descricao}
+                </p>
+              )}
+            </div>
           </DialogContent>
         )}
       </Dialog>
+
+      {fullscreenOpen && selectedMedia && (
+        <div
+          className={styles.lightboxOverlay}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Visualização em tela cheia: ${selectedMedia.titulo}`}
+        >
+          <div className={styles.lightboxTopBar}>
+            <button
+              type="button"
+              className={`${styles.lightboxBtn} ${
+                isRotated ? styles.lightboxBtnActive : ""
+              }`.trim()}
+              onClick={() => setIsRotated((prev) => !prev)}
+              aria-pressed={isRotated}
+            >
+              <RotateCw size={22} aria-hidden="true" />
+              <span>Girar tela (90°)</span>
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.lightboxBtn} ${styles.lightboxCloseBtn}`}
+              onClick={handleCloseFullscreen}
+              aria-label="Fechar tela cheia"
+            >
+              <X size={22} aria-hidden="true" />
+              <span>Fechar</span>
+            </button>
+          </div>
+
+          <div className={styles.lightboxStage}>
+            <div
+              className={`${styles.lightboxMediaBox} ${
+                isRotated ? styles.lightboxMediaRotated : ""
+              }`.trim()}
+            >
+              <LightboxMediaViewer item={selectedMedia} />
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
