@@ -4,6 +4,8 @@ Site público oficial do grupo social **MAFE — Maturidade Feliz**, projeto de 
 
 Este repositório reúne em uma única base de código o **Front-end em ReactJS (Vite)** e o **Back-end (API REST em Node.js + Express + MySQL/TiDB)** responsáveis por exibir publicamente as fotos, vídeos, categorias, apoiadores e estatísticas do grupo.
 
+> **Site no ar (Produção):** A aplicação publicada pode ser acessada diretamente em **[https://maturidadefeliz.onrender.com](https://maturidadefeliz.onrender.com)** (sem precisar instalar localmente para testar ou navegar).
+
 ---
 
 ## Sumário
